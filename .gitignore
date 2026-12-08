@@ -9,3 +9,5 @@ source_code/*.sqlite3
 
 # Cloned example repository
 source_code/Hello-World/
+
+.vscode/

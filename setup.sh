@@ -5,20 +5,16 @@ echo "Project directory: $SCRIPT_DIR"
 echo "Welcome to the development environment setup!"
 
 if [ -f "$SCRIPT_DIR/.env" ]; then
-
 	source "$SCRIPT_DIR/.env"
-	: "${APP_ENV:?APP_ENV is required}"
-	: "${DATABASE_NAME:?DATABASE_NAME is required}"
-	export APP_ENV DATABASE_NAME
-	echo "Environment: $APP_ENV"
-	echo "Database: $DATABASE_NAME"
+fi 
 
-else
+: "${APP_ENV:?APP_ENV is required}"
+: "${DATABASE_NAME:?DATABASE_NAME is required}"
+export APP_ENV DATABASE_NAME
+echo "Environment: $APP_ENV"
+echo "Database: $DATABASE_NAME"
 
-	echo "ERROR: .env file not found."
-	exit 1
 
-fi
 
 if command -v python3 >/dev/null 2>&1; then
 
