@@ -1,0 +1,10 @@
+services:
+  dev-env:
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - source_date:/app/source_code
+
+volumes:
+  source_date:
