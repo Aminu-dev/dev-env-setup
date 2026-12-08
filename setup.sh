@@ -40,54 +40,41 @@ else
 
 fi
 
-if [ -d "$SCRIPT_DIR/source_code" ]; then
+if [ -d "/opt/venv" ]; then
 
-	echo -e "\nChecking source directory..."
-	echo "Source directory already exists!"
+    echo "Using pre-built Docker virtual environment at /opt/venv."
+    VENV_PYTHON="/opt/venv/bin/python"
 
 else
-	echo "Creating source directory"
 
-	if mkdir "$SCRIPT_DIR/source_code"; then
-		echo "Source directory created successfully..."
-	else
-		echo "ERROR: Could not create source directory."
-		exit 1
-	fi
+    if [ -d "$SCRIPT_DIR/source_code/.venv" ]; then
+        echo "Virtual environment already exists."
+    else
+        echo "Creating your Virtual environment"
+        if python3 -m venv "$SCRIPT_DIR/source_code/.venv"; then
+            echo "environment created successfully"
+        else
+            echo "ERROR: Could not create environment"
+            exit 1
+        fi
+    fi
+
+    VENV_PYTHON="$SCRIPT_DIR/source_code/.venv/bin/python"
+
+    if [ -f "$SCRIPT_DIR/requirements.txt" ]; then
+        echo "Checking if requirements are available"
+        if "$VENV_PYTHON" -m pip install -r "$SCRIPT_DIR/requirements.txt"; then
+            echo "Dependencies successfully installed"
+        else
+            echo "Something went wrong"
+            exit 1
+        fi
+    else
+        echo "WARNING: requirements.txt not found. Skipping dependency installation."
+    fi
 
 fi
 
-if [ -d "$SCRIPT_DIR/source_code/.venv" ]; then
-
-	echo "Virtual environment already exists."
-
-else
-	echo "Creating your Virtual environment"
-
-	if python3 -m venv "$SCRIPT_DIR/source_code/.venv"; then
-		echo "environment created successfully"
-	else
-		echo "ERROR: Could not create environment"
-		exit 1
-	fi
-
-fi
-
-if [ -f "$SCRIPT_DIR/requirements.txt" ]; then
-
-	echo "Checking if requirements are available"
-
-	if "$SCRIPT_DIR/source_code/.venv/bin/python" -m pip install -r "$SCRIPT_DIR/requirements.txt"; then
-		echo "Dependencies successfully installed"
-	else
-		echo "Something went wrong"
-		exit 1
-	fi
-
-else
-	echo "WARNING: requirements.txt not found. Skipping dependency installation."
-
-fi
 
 
 if [ -d "$SCRIPT_DIR/source_code/Hello-World/.git" ]; then
@@ -116,7 +103,7 @@ if [ -f "$DATABASE_PATH" ]; then
 else
     echo "Database does not exist. Creating..."
 
-    if "$SCRIPT_DIR/source_code/.venv/bin/python" -c 'import sqlite3, sys; connection = sqlite3.connect(sys.argv[1]); connection.close()' "$DATABASE_PATH"; then
+    if "$VENV_PYTHON" -c 'import sqlite3, sys; connection = sqlite3.connect(sys.argv[1]); connection.close()' "$DATABASE_PATH"; then
 
 		echo "Database created"
 	else
