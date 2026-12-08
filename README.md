@@ -2,50 +2,44 @@
 
 ## Overview
 
-This project automates the setup of a local Python development environment using Bash.
+This project automates the setup and validation of a local Python development environment using Bash, Docker, Docker Compose, and GitHub Actions.
 
-The script checks for required tools, loads environment configuration, creates a Python virtual environment, installs dependencies, clones an example Git repository, and initializes a SQLite test database.
-
-The goal is to reduce repetitive manual setup tasks and make the development environment easier to reproduce. A Dockerfile is included so the script can also be tested in a clean Ubuntu container.
+The setup script checks required system tools, loads environment configuration safely, configures an isolated Python virtual environment, installs dependencies, clones an example Git repository, and initializes a SQLite test database. The project includes an optimized multi-layer Dockerfile with persistent Docker Compose storage and an automated CI pipeline that lints, builds, and smoke-tests the setup on every push.
 
 ## Features
 
-- Checks whether Python 3 and Git are installed.
-- Loads configuration from a local `.env` file and validates required variables.
-- Creates a source directory when needed.
-- Creates an isolated Python virtual environment.
-- Installs Python dependencies from `requirements.txt`.
-- Clones an example Git repository if it does not already exist.
-- Creates a SQLite database file if it does not already exist.
-- Recognizes existing resources on subsequent runs.
-- Excludes local configuration and generated files from Git.
+- **Prerequisite Checks:** Verifies that Python 3 and Git are installed before executing setup steps.
+- **Flexible Configuration:** Loads variables from a local `.env` file when present or accepts runtime environment variables injected via Docker or CI.
+- **Fail-Fast Validation:** Uses Bash parameter expansion (`:?`) and strict exit codes (`exit 1`) to catch missing configuration or command failures immediately.
+- **Idempotent Execution:** Detects existing directories, virtual environments, repositories, and databases so repeated runs safely skip completed steps.
+- **Optimized Containerization:** Pre-builds a Python virtual environment (`/opt/venv`) and caches `requirements.txt` layers at image build time for fast container startup.
+- **Persistent Storage:** Uses Docker Compose named volumes (`source_date`) so cloned repositories and SQLite databases persist across container restarts.
+- **Automated CI Pipeline:** Runs `shellcheck` static analysis, Docker image builds, and container smoke tests on every push and pull request via GitHub Actions.
 
 ## Technologies
 
-- Bash
-- Python 3
-- Git
-- SQLite
-- pip and Python virtual environments
-- Docker
+- **Scripting & Linting:** Bash, ShellCheck
+- **Language & Database:** Python 3, pip, `venv`, SQLite 3
+- **Containers & Orchestration:** Docker, Docker Compose
+- **CI/CD & Version Control:** Git, GitHub Actions
 
 ## Prerequisites
 
-To run the script directly:
+To run the script directly on your host machine:
 
-- macOS or a Debian-based Linux distribution such as Ubuntu (developed on macOS, also tested on Ubuntu in WSL 2)
+- macOS or a Debian-based Linux distribution (e.g., Ubuntu / WSL 2)
 - Bash
-- Python 3 with `venv` support (on Ubuntu: `python3-venv`)
+- Python 3 with `venv` support (`python3-venv` on Ubuntu)
 - Git
-- Internet access for cloning the example repository and installing dependencies
+- Internet access to install dependencies and clone the example repository
 
-To run it in Docker:
+To run with containers:
 
-- Docker (Docker Desktop or Docker Engine)
+- Docker Engine or Docker Desktop (with Docker Compose V2)
 
 ## Configuration
 
-Create a local `.env` file in the project root. The script exits with an error if the file is missing or if either variable below is not set.
+Create a local `.env` file in the project root (excluded from Git and Docker images):
 
 ```bash
 APP_ENV=development
@@ -53,82 +47,59 @@ DATABASE_NAME=dev_test_db
 ```
 
 | Variable | Purpose |
-|---|---|
-| `APP_ENV` | Name of the environment (for example `development`) |
-| `DATABASE_NAME` | Name of the SQLite database file, without extension |
-
-The `.env` file is intentionally excluded from version control.
+| :--- | :--- |
+| `APP_ENV` | Name of the target environment (e.g., `development`, `testing`) |
+| `DATABASE_NAME` | Name of the SQLite database file (without the `.sqlite3` extension) |
 
 ## Usage
 
-From the project root, run:
+### Option 1: Run Locally with Bash
 
 ```bash
 bash setup.sh
 ```
 
-The script checks the environment and prepares the resources required for local development. Running it a second time skips anything that already exists.
+On the first run, the script creates `source_code/`, sets up `source_code/.venv`, installs dependencies from `requirements.txt`, clones the example repository, and creates `<DATABASE_NAME>.sqlite3`. Running it again skips existing resources.
 
-## Run with Docker
+### Option 2: Run with Docker Compose (Recommended for Containers)
 
-The Dockerfile builds an Ubuntu 24.04 image with Python 3, Git, and the other tools the script needs. Running the container executes `setup.sh` in a clean environment, which shows that the script works on a machine that has never seen the project.
-
-1. Create the `.env` file as described in Configuration.
-
-2. Build the image:
-
+1. Start the container and build the image:
    ```bash
-   docker build -t dev-env-setup .
+   docker compose up --build
+   ```
+2. Run a second time to verify persistence across runs:
+   ```bash
+   docker compose up
+   ```
+3. Reset containers and wipe persistent volume data when testing from scratch:
+   ```bash
+   docker compose down -v
    ```
 
-3. Run the container, mounting your `.env` file:
+### Option 3: Run Directly with Docker CLI
 
-   ```bash
-   docker run --rm -v "$PWD/.env:/app/.env:ro" dev-env-setup
-   ```
+```bash
+docker build -t dev-env .
+docker run --rm --env-file .env dev-env
+```
 
-Notes:
+Or inject environment variables directly without a `.env` file (used in CI):
 
-- `.env` is mounted at run time instead of being copied into the image, so your configuration stays out of the image.
-- Everything the script creates (the virtual environment, the cloned repository, and the database file) lives inside the container. It is deleted when the container is removed, which `--rm` does automatically.
-- Each run starts from scratch, so dependencies are downloaded and the example repository is cloned every time.
+```bash
+docker run --rm -e APP_ENV=testing -e DATABASE_NAME=ci_test_db dev-env
+```
 
-## Dependencies
+## Architecture & Design Decisions
 
-Python dependencies are listed in `requirements.txt` and installed into the project's virtual environment. If `requirements.txt` is missing, the script prints a warning and skips the installation.
+- **Build-Time vs. Run-Time Separation:** Static Python dependencies from `requirements.txt` are installed into `/opt/venv` during `docker build` (`RUN`) and exposed via `ENV PATH="/opt/venv/bin:$PATH"`. Dynamic, environment-specific tasks (validating variables and initializing `<DATABASE_NAME>.sqlite3`) execute at container startup (`CMD`).
+- **Secrets Hygiene:** `.env` is excluded via both `.gitignore` and `.dockerignore` so credentials never enter version control or immutable Docker image layers. Configuration is injected strictly at runtime via `--env-file` or `-e` flags.
+- **Cross-Environment Compatibility:** `setup.sh` detects `/opt/venv` when running inside Docker and falls back to creating a local `source_code/.venv` when executed directly on a developer's host machine.
 
-## Database
+## CI Pipeline
 
-The setup script creates an empty SQLite database file under `source_code/`, named `<DATABASE_NAME>.sqlite3`, using the name specified in `.env`.
+Every push and pull request to `main` triggers `.github/workflows/ci.yml`, which executes:
 
-The database file is generated locally and excluded from version control.
-
-## Testing
-
-The project was tested for:
-
-- Python and Git detection
-- Environment variable loading
-- Virtual environment creation
-- Dependency installation
-- Git repository cloning
-- Existing repository detection
-- SQLite database creation
-- Existing database detection
-- Git exclusion of local and generated files
-- A full run in a clean Ubuntu 24.04 Docker container
-
-## Security and Version Control
-
-The `.env` file, virtual environment, generated database, and cloned example repository are excluded through `.gitignore`.
-
-Only the files needed to describe and reproduce the setup process should be tracked in the project's repository.
-
-## Future Improvements
-
-- Add more comprehensive failure-handling tests.
-- Improve input validation and configuration checks.
-- Allow the example repository URL to be configured.
-- Add clearer logging and setup summaries.
-- Install dependencies at image build time so container runs are faster.
-- Add a GitHub Actions workflow that builds the image and runs the script automatically.
+1. **Checkout:** Clones the repository on `ubuntu-latest`.
+2. **Static Analysis:** Runs `shellcheck setup.sh` to catch Bash syntax, quoting, and portability issues.
+3. **Container Build:** Builds the Ubuntu 24.04 Docker image (`docker build -t dev-env .`).
+4. **Smoke Test:** Runs the container with injected test environment variables (`APP_ENV=testing`, `DATABASE_NAME=ci_test_db`) to verify end-to-end execution.
