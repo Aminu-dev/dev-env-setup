@@ -5,6 +5,7 @@ echo "Project directory: $SCRIPT_DIR"
 echo "Welcome to the development environment setup!"
 
 if [ -f "$SCRIPT_DIR/.env" ]; then
+	# shellcheck source=/dev/null
 	source "$SCRIPT_DIR/.env"
 fi 
 
